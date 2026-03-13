@@ -7,67 +7,119 @@
 
 ## How It Works
 
-macOS ships the `rastertobrother310` CUPS filter as part of the DCP-T310 / DCP-T510W driver bundle. The DCP-T420W uses the **same print engine**, so this project:
+There are **two independent printing paths** — choose the one that fits your connection:
 
-1. Generates a PPD file for the T420W (from your already-installed T310/T510W driver)
-2. Registers a CUPS printer queue pointing at that PPD and filter
+| Path | How | Needs T510W driver? | Best for |
+|------|-----|---------------------|----------|
+| **AirPrint (IPP Everywhere)** | Printer renders jobs natively over WiFi | ❌ No | Colour PDFs, formatted documents |
+| **CUPS Raster Driver** | macOS renders via `rastertobrother310` filter | ✅ Yes | USB, or WiFi fallback |
 
-No new binary filter is written or required.
+The T420W has no official macOS driver, but it shares the same print engine as the DCP-T310 and DCP-T510W. This project reuses their already-installed CUPS filter and generates a matching PPD for the T420W.
 
 ---
 
-## Prerequisites
+## Quick Start
 
-### 1 — Install the Brother DCP-T510W driver (one time only)
+**Which option should I use?**
 
-The `rastertobrother310` filter must be present at:
 ```
-/Library/Printers/Brother/Filter/rastertobrother310.bundle/
+Printer connected via WiFi?
+  └─ Yes → Use Option A (AirPrint) — no prerequisites, best quality
+  └─ USB only? → Use Option B (CUPS Raster Driver)
 ```
 
-If it is missing, install the **DCP-T510W** full driver once from Brother's website:
+---
 
-1. Go to [https://support.brother.com](https://support.brother.com)
-2. Search for **DCP-T510W**
-3. Select your macOS version → **Full Driver & Software Package**
-4. Install it, then return here
+## Option A — AirPrint / IPP Everywhere (Recommended for WiFi)
 
-> If you already have a Brother T-series printer working on this Mac, the filter is already installed — skip this step.
+**No prerequisites.** The printer renders documents natively — no filter, no PPD, no T510W driver needed.
 
-### 2 — Clone this repository
+### Step 1 — Clone the repository
 
 ```bash
 git clone https://github.com/YOUR_USERNAME/brother-dcp-t420w-macos-driver.git
 cd brother-dcp-t420w-macos-driver
 ```
 
----
-
-## Installation
-
-### Option A — WiFi / AirPrint (Recommended)
-
-Best for coloured or formatted documents. Uses the printer's native IPP renderer.
+### Step 2 — Run setup-airprint.sh
 
 ```bash
-# Find the printer IP: Menu → Network → WLAN → TCP/IP → IP Address
-sudo ./setup-airprint.sh 192.168.x.x
-
-# Auto-discover via Bonjour (printer must be on same network)
+# Auto-discover via Bonjour (printer must be on the same WiFi network)
 sudo ./setup-airprint.sh
+
+# Or specify the IP directly (find it on printer: Menu → Network → WLAN → TCP/IP)
+sudo ./setup-airprint.sh 192.168.x.x
 ```
 
-### Option B — USB + CUPS Raster Driver
+This adds a queue named **`Brother_DCP_T420W_AirPrint`** to CUPS.
+
+### Step 3 — Print
+
+Select **Brother DCP-T420W (AirPrint)** in the print dialog of any app.
+
+---
+
+## Option B — CUPS Raster Driver (USB or WiFi)
+
+Uses the `rastertobrother310` binary filter already on your Mac.
+
+> ⚠️ Some richly formatted or coloured PDFs may show a ghost/double-strike
+> effect with this queue. Use Option A for those documents. See
+> [Printing Coloured PDFs](#printing-coloured--formatted-pdfs).
+
+### Step 1 — Install the Brother DCP-T510W driver (one time)
+
+The `rastertobrother310` filter must be present:
+
+```
+/Library/Printers/Brother/Filter/rastertobrother310.bundle/
+```
+
+If it is missing:
+
+1. Go to [https://support.brother.com](https://support.brother.com)
+2. Search **DCP-T510W** → select your macOS version → **Full Driver & Software Package**
+3. Install it, then continue below
+
+> Already have a Brother T-series printer working on this Mac? The filter is
+> already installed — skip this step.
+
+### Step 2 — Clone the repository
 
 ```bash
-# Connect the printer via USB, then:
+git clone https://github.com/YOUR_USERNAME/brother-dcp-t420w-macos-driver.git
+cd brother-dcp-t420w-macos-driver
+```
+
+### Step 3 — Generate the PPD (optional — install.sh does this automatically)
+
+`install.sh` calls `generate-ppd.sh` for you. But you can also run it manually
+to verify or regenerate the PPD at any time:
+
+```bash
+bash generate-ppd.sh
+```
+
+This reads the installed T310/T510W PPD, substitutes T420W identifiers, and
+writes `Brother_DCP-T420W_CUPS.ppd` in the current directory.
+
+### Step 4 — Run install.sh
+
+```bash
+# USB — connect the printer, then:
 sudo ./install.sh
 
-# Or for WiFi via the raster driver:
+# WiFi — specify the printer IP:
 sudo ./install.sh 192.168.x.x
 ```
 
-`install.sh` automatically calls `generate-ppd.sh` to build the PPD from your installed Brother files.
+`install.sh` automatically runs `generate-ppd.sh` if the PPD is not already present.
+
+This adds a queue named **`Brother_DCP-T420W`** to CUPS.
+
+### Step 5 — Print
+
+Select **Brother DCP-T420W** in the print dialog of any app.
 
 ---
 
@@ -75,8 +127,9 @@ sudo ./install.sh 192.168.x.x
 
 | macOS Version | Status |
 |---------------|--------|
+| macOS 26 | ✅ Tested |
 | macOS 15 Sequoia | ✅ Tested |
-| macOS 14 Sonoma | ✅ Tested |
+| macOS 14 Sonoma | ✅ Expected to work |
 | macOS 13 Ventura | ✅ Expected to work |
 | macOS 12 Monterey | ✅ Expected to work |
 | macOS 11 Big Sur | ✅ Expected to work |
@@ -88,17 +141,21 @@ sudo ./install.sh 192.168.x.x
 
 ## Printing Coloured / Formatted PDFs
 
-When using the **CUPS Raster** queue (Option B), some richly formatted PDFs (coloured headings, tables, ICC colour profiles) can produce a **ghost / double-strike effect** where text appears printed twice.
+When using the **CUPS Raster** queue (Option B), richly formatted PDFs
+(coloured headings, tables, ICC colour profiles) can produce a
+**ghost / double-strike effect** — text appears printed twice.
 
-**Root cause:** The `rastertobrother310` filter renders each colour channel as a separate ink pass at 600 dpi. On the T420W print head these passes land with a tiny offset, causing visible ghosting.
+**Root cause:** `rastertobrother310` renders each colour channel as a separate
+ink pass at 600 dpi. On the T420W print head, passes land with a tiny physical
+offset, causing visible ghosting.
 
 **Fixes:**
 
 | Fix | Command | Notes |
 |-----|---------|-------|
-| AirPrint queue | `sudo ./setup-airprint.sh <ip>` | Permanent fix — use this queue for colour PDFs |
-| Pre-flatten PDF | `./print-pdf-safe.sh file.pdf` | One-shot workaround (needs `brew install ghostscript`) |
-| Use AirPrint in print dialog | Select **DCP-T420W (AirPrint)** queue | Works from Preview, Word, Chrome, etc. |
+| Switch to AirPrint queue | `sudo ./setup-airprint.sh <ip>` | Permanent fix — recommended |
+| Pre-flatten PDF | `./print-pdf-safe.sh file.pdf` | One-shot workaround (`brew install ghostscript` required) |
+| In print dialog | Select **Brother DCP-T420W (AirPrint)** queue | Works from Preview, Word, Chrome, etc. |
 
 ---
 
@@ -106,12 +163,14 @@ When using the **CUPS Raster** queue (Option B), some richly formatted PDFs (col
 
 | Symptom | Solution |
 |---------|----------|
-| `generate-ppd.sh` fails — no source PPD | Install DCP-T510W driver from Brother's website (see Prerequisites) |
+| `generate-ppd.sh` fails — no source PPD | Install DCP-T510W driver from Brother's website (Option B, Step 1) |
 | Filter not found error | Same as above |
-| Jobs stuck in queue | Check printer is on and IP hasn't changed. Re-run `setup-airprint.sh` with new IP |
-| USB printer not detected | Run `lpinfo -v` to find the URI manually |
-| Ghost / double-strike on colour docs | Use AirPrint queue: `sudo ./setup-airprint.sh <ip>` |
+| Auto-discovery fails in `setup-airprint.sh` | Pass the IP directly: `sudo ./setup-airprint.sh 192.168.x.x` |
+| Jobs stuck in queue | Printer IP may have changed — re-run `sudo ./setup-airprint.sh <new-ip>` |
+| USB printer not detected | Run `lpinfo -v` to list device URIs, then pass it manually to `lpadmin` |
+| Ghost / double-strike on colour docs | Use the AirPrint queue: `sudo ./setup-airprint.sh <ip>` |
 | Wrong paper size | Open print dialog → Paper Size → select **A4** |
+| Want to regenerate the PPD manually | Run `bash generate-ppd.sh` from the project directory |
 
 ---
 
@@ -121,37 +180,41 @@ When using the **CUPS Raster** queue (Option B), some richly formatted PDFs (col
 sudo ./uninstall.sh
 ```
 
-This removes both the CUPS queue and the installed PPD.
+Removes **both** the CUPS raster queue (`Brother_DCP-T420W`) and the AirPrint
+queue (`Brother_DCP_T420W_AirPrint`), and deletes the installed PPD.
 
 ---
 
 ## File Reference
 
-```
-generate-ppd.sh       Builds the T420W PPD from installed Brother driver files
-install.sh            Installs PPD + adds CUPS printer queue (USB or WiFi)
-setup-airprint.sh     Adds a native AirPrint/IPP Everywhere queue (recommended)
-print-pdf-safe.sh     Pre-flattens a PDF via Ghostscript before printing
-uninstall.sh          Removes the printer queue and PPD
-LICENSE               MIT licence for these scripts
-```
+| File | Purpose | Called by |
+|------|---------|-----------|
+| `generate-ppd.sh` | Builds `Brother_DCP-T420W_CUPS.ppd` from installed Brother driver files | `install.sh` (auto), or run manually |
+| `install.sh` | Installs PPD + adds CUPS raster queue (USB or WiFi) | User |
+| `setup-airprint.sh` | Adds AirPrint/IPP Everywhere queue — no PPD or filter needed | User |
+| `print-pdf-safe.sh` | Pre-flattens a PDF via Ghostscript before printing | User |
+| `uninstall.sh` | Removes both queues and the PPD | User |
 
-> **Note:** The generated PPD (`Brother_DCP-T420W_CUPS.ppd`) is excluded from
-> this repository via `.gitignore` because it is derived from
-> Brother Industries' copyrighted driver files.  It is built locally on your
-> machine by `generate-ppd.sh`.
+> **Why is `Brother_DCP-T420W_CUPS.ppd` not in this repo?**
+> It is derived from a file Copyright © Brother Industries, Ltd. and cannot be
+> distributed here. `generate-ppd.sh` builds it locally from your own installed
+> Brother driver files. See [LICENSE](LICENSE) for details.
 
 ---
 
 ## Why No Official Driver?
 
-Brother provides macOS drivers for the DCP-T310 and DCP-T510W but not the T420W (the WiFi variant of the T310). The T420W uses the exact same print engine, ink system, and CUPS filter — so a correctly configured PPD is all that is needed.
+Brother provides macOS drivers for the DCP-T310 and DCP-T510W but not the
+T420W (the WiFi variant of the T310). The T420W uses the exact same print
+engine, ink system, and CUPS filter — so a correctly configured PPD is all
+that is needed for the raster path, and standard IPP Everywhere handles the
+AirPrint path.
 
 ---
 
 ## Contributing
 
-Pull requests are welcome, especially for:
+Pull requests welcome, especially for:
 
 - Testing on additional macOS versions
 - Testing with other T-series models (T300, T700W, T800W)
