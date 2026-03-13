@@ -1,0 +1,17 @@
+# Generated PPD — built locally by generate-ppd.sh / install.sh
+# Not distributed because it is derived from Brother Industries' copyrighted PPD files.
+*.ppd
+*.ppd.gz
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
